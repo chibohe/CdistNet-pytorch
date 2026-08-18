@@ -13,21 +13,23 @@ from __future__ import print_function
 
 import os
 import yaml
-import collections
 
 
-def dict_to_namedtuple(d):
-    FLAGSTuple = collections.namedtuple('FLAGS', sorted(d.keys()))
+class FlagsNode():
+    """Picklable attribute-access container for nested flag dictionaries.
 
-    for k, v in d.items():
-        if type(v) is dict:
-            d[k] = dict_to_namedtuple(v)
-        elif type(v) is str:
-            d[k] = v
+    Replaces the dynamically-created namedtuple, whose class lived inside a
+    function and could not be resolved by pickle. That made any torch Dataset
+    holding the flags (e.g. LmdbDataset) raise _pickle.PicklingError on
+    Windows, where DataLoader workers are spawned.
+    """
 
-    nt = FLAGSTuple(**d)
-
-    return nt
+    def __init__(self, d):
+        for key, value in d.items():
+            if type(value) is dict:
+                setattr(self, key, FlagsNode(value))
+            else:
+                setattr(self, key, value)
 
 
 class Flags():
@@ -36,7 +38,7 @@ class Flags():
         with open(config_file, 'r') as f:
             d = yaml.safe_load(f)
 
-        self.flags = dict_to_namedtuple(d)
+        self.flags = FlagsNode(d)
 
     def get(self):
         return self.flags
